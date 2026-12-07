@@ -13,11 +13,11 @@ Remotion, checks stills, renders and runs a frame-by-frame QA.
 
 ## Demo
 
-[![basivo-toons demo: tap to play](docs/demo-poster.jpg)](https://github.com/mohamedabubasith/basivo-toons/raw/main/docs/demo.mp4)
+[![basivo-toons demo: tap to play](docs/demo-poster.jpg)](https://mohamedabubasith.github.io/basivo-toons/)
 
 A 50-second short made with this plugin: three shopkeepers introduce the Know This Daily, Map The News and
 Cheese Pull Club channels, then the basivo-toons studio shows how the video itself was built.
-[Watch the video](https://github.com/mohamedabubasith/basivo-toons/raw/main/docs/demo.mp4).
+[Watch the video](https://mohamedabubasith.github.io/basivo-toons/).
 
 ## Install
 ```
