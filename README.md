@@ -39,11 +39,12 @@ QA, and the final mp4.
 |---|---|
 | `doctor` | checks node, ffmpeg, Python packages and the voice |
 | `init <dir>` | new project from the engine template |
-| `new <dir> <name>` | copies the example to `src/videos/<name>` and registers `<Name>Short` |
+| `new <dir> <name> [--size 1080x1920]` | copies the example to `src/videos/<name>` and registers `<Name>Short` at your frame size (`WxH`, or `9:16`, `16:9`, `1:1`, `4:5`) |
 | `voice <script.txt> <outdir>` | Kokoro narration: `voice.wav` + `words.json` |
-| `stills <dir> <comp> <frames>` | test stills (bundles once) |
+| `stills <dir> <comp> <frames>` | test stills (bundles once); prints each still's framing check, text included |
 | `sheet <out.jpg> <imgs...>` | contact sheet |
-| `render <dir> <comp> <out.mp4>` | final render (`--scale 1.3333` = 1440x2560) |
+| `framing <dir> <comp>` | checks every frame at the video's size: no tiny characters, no cut heads, no closer than head and shoulders |
+| `render <dir> <comp> <out.mp4>` | final render (`--scale 1.3333` = 1440x2560 for 9:16); runs `framing` first and stops on a fail |
 | `mux <video> <mix.wav> <final>` | puts the real sound on the render |
 | `qa <dir> <final.mp4>` | black, white, frozen and pop frames, loudness, sheets |
 | `kenney <dir> <zips...>` | unpacks the optional Kenney CC0 props |

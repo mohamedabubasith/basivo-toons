@@ -1,6 +1,6 @@
 {
   "name": "basivo-toons",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Animated story shorts for Claude Code: flat 2D cartoon characters with ink outlines in a painted 3D world, gliding cameras, free narration, synthesized music and sound effects. Rendered with three.js inside Remotion on your own machine or a free GitHub Actions runner. No AI video model, no paid service.",
   "author": { "name": "Basivo", "url": "https://basivo.in" },
   "homepage": "https://github.com/mohamedabubasith/basivo-toons",

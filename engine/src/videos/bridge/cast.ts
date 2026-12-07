@@ -78,6 +78,7 @@ export class Actor {
     // rim width is in output pixels: tell the card shader the render height (1920 = 1080 x 1920 frame)
     this.mesh.onBeforeRender = (r) => { const rt = r.getRenderTarget(); CARD_K.uPx.value = (rt ? rt.height : r.domElement.height) / 1920; };
     this.mesh.castShadow = false; this.mesh.receiveShadow = true; this.mesh.visible = false;
+    this.mesh.userData.actor = this; // frame.ts finds characters by this tag
     this.mesh.rotation.order = "YXZ"; this.mesh.renderOrder = 1; this.mesh.layers.set(NOINK);
     parent.add(this.mesh);
     ROOTS.add(parent);

@@ -1,6 +1,8 @@
 # Mistakes to avoid (check every one on the contact sheet before the final render)
 
 Picture
+- Anything `toon.py framing` fails: tiny characters, cut heads, extreme close-ups, text outside the safe area.
+- Shots designed for 9:16 reused at another frame size: re-aim every camera for the video's own `W, H`.
 - Camera inside a building, stall, wall or prop; or a prop filling a corner of the frame because the lens passed it.
 - Subject cut by the frame edge in a two-shot (centre between them, step back, widen to 55-60°).
 - A camera blend that passes through a character, so a face fills the screen for a few frames.

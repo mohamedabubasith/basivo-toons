@@ -2,12 +2,15 @@
 
   toon.py doctor                          check node, npm, ffmpeg, python packages, voice
   toon.py init <dir>                      new Remotion project from the engine template (npm install)
-  toon.py new <dir> <name>                copy the bridge example to src/videos/<name> and register <Name>Short
+  toon.py new <dir> <name> [--size 1080x1920 | 9:16 | 16:9 | 1:1 | 4:5]
+                                          copy the bridge example to src/videos/<name> and register <Name>Short at
+                                          the user's frame size (default 1080x1920)
   toon.py voice <script.txt> <outdir> [--voice bm_george] [--speed 1.0] [--lang en-gb]
                                           free Kokoro narration: voice.wav + words.json (word start/end/frame)
   toon.py stills <dir> <comp> <frames> [--scale 0.5] [--out out/stills/s_]
   toon.py sheet <out.jpg> <img> [<img> ...] [--cols 6]
-  toon.py render <dir> <comp> <out.mp4> [--scale 1.3333]
+  toon.py framing <dir> <comp>            check EVERY frame against the framing rules at the video's size
+  toon.py render <dir> <comp> <out.mp4> [--scale 1.3333]   (runs framing first; stops on a fail)
   toon.py mux <video.mp4> <mix.wav> <final.mp4>
   toon.py qa <dir> <final.mp4> [shots.json]
   toon.py kenney <dir> <kit.zip> [<kit.zip> ...]   unpack the Kenney CC0 models the world loads
@@ -94,9 +97,22 @@ def init(args):
     print(f"\nproject ready: {dst}\nnext: toon.py new {dst} <name>   (and optionally toon.py kenney {dst} <kits.zip>)")
 
 
+SIZES = {"9:16": (1080, 1920), "16:9": (1920, 1080), "1:1": (1080, 1080), "4:5": (1080, 1350), "3:4": (1080, 1440), "4:3": (1440, 1080)}
+
+
+def parse_size(v: str):
+    if v in SIZES:
+        return SIZES[v]
+    m = re.fullmatch(r"(\d+)x(\d+)", v)
+    if not m or int(m[1]) % 2 or int(m[2]) % 2 or not (240 <= int(m[1]) <= 4096 and 240 <= int(m[2]) <= 4096):
+        die(f"--size {v}: use WIDTHxHEIGHT (even numbers, 240-4096, e.g. 1080x1920) or one of {', '.join(SIZES)}")
+    return int(m[1]), int(m[2])
+
+
 def new(args):
+    w, h = parse_size(opt(args, "--size", "1080x1920"))
     if len(args) < 2:
-        die("usage: toon.py new <dir> <name>")
+        die("usage: toon.py new <dir> <name> [--size 1080x1920]")
     proj, name = Path(args[0]).resolve(), args[1]
     if not re.fullmatch(r"[a-z][a-z0-9_]*", name):
         die("name: lower-case letters, digits and _ only (e.g. last_train)")
@@ -104,16 +120,20 @@ def new(args):
     if dst.exists():
         die(f"{dst} already exists")
     shutil.copytree(src, dst)
+    b = dst / "Bridge.tsx"
+    b.write_text(re.sub(r"export const W = \d+, H = \d+;", f"export const W = {w}, H = {h};", b.read_text(), count=1))
     (proj / "audio" / name).mkdir(parents=True, exist_ok=True)
     for f in (proj / "audio").glob("*.py"):
         shutil.copy(f, proj / "audio" / name / f.name)
     comp = "".join(w.capitalize() for w in name.split("_")) + "Short"
     root = proj / "src/Root.tsx"
     s = root.read_text()
-    imp = f'import {{ BridgeShort as {comp}, BRIDGE_FRAMES as {comp}_FRAMES }} from "./videos/{name}/Bridge";\n'
-    s = s.replace("// toon:imports", imp + "// toon:imports").replace("  // toon:videos", f'  ["{comp}", {comp}, {comp}_FRAMES],\n  // toon:videos')
+    imp = (f'import {{ BridgeShort as {comp}, BRIDGE_FRAMES as {comp}_FRAMES, W as {comp}_W, H as {comp}_H, '
+           f'FramingProbe as {comp}Framing }} from "./videos/{name}/Bridge";\n')
+    s = s.replace("// toon:imports", imp + "// toon:imports").replace(
+        "  // toon:videos", f'  ["{comp}", {comp}, {comp}_FRAMES, {comp}_W, {comp}_H],\n  ["{comp}Framing", {comp}Framing, 1, 64, 64],\n  // toon:videos')
     root.write_text(s)
-    print(f"composition {comp}: src/videos/{name}/ (story.ts = shots + cameras, build.ts = world, cast.ts = characters), sound: audio/{name}/")
+    print(f"composition {comp} at {w}x{h}: src/videos/{name}/ (story.ts = shots + cameras, build.ts = world, cast.ts = characters), sound: audio/{name}/")
 
 
 # ------------------------------------------------------------------ voice
@@ -208,14 +228,24 @@ def sheet(args):
         die("usage: toon.py sheet <out.jpg> <img> [<img> ...] [--cols 6]")
     out, imgs = args[0], args[1:]
     rows = (len(imgs) + cols - 1) // cols
+    dims = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", imgs[0]],
+                          capture_output=True, text=True).stdout.strip().split(",")
+    th = 480
+    tw = 2 * round(th * int(dims[0]) / int(dims[1]) / 2) if len(dims) == 2 else 270  # tiles keep the video's aspect
     inputs = sum((["-i", i] for i in imgs), [])
-    scaled = "".join(f"[{i}:v]scale=270:480[v{i}];" for i in range(len(imgs)))
+    scaled = "".join(f"[{i}:v]scale={tw}:{th}[v{i}];" for i in range(len(imgs)))
     blanks = cols * rows - len(imgs)
-    pads = "".join(f"color=black:s=270x480:d=1[b{i}];" for i in range(blanks))
+    pads = "".join(f"color=black:s={tw}x{th}:d=1[b{i}];" for i in range(blanks))
     tiles = "".join(f"[v{i}]" for i in range(len(imgs))) + "".join(f"[b{i}]" for i in range(blanks))
-    layout = "|".join(f"{(i % cols) * 270}_{(i // cols) * 480}" for i in range(cols * rows))
+    layout = "|".join(f"{(i % cols) * tw}_{(i // cols) * th}" for i in range(cols * rows))
     run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", f"{scaled}{pads}{tiles}xstack=inputs={cols * rows}:layout={layout}", "-frames:v", "1", out])
     print(out)
+
+
+def framing(args):
+    if len(args) < 2:
+        die("usage: toon.py framing <dir> <comp>")
+    return run(["node", "scripts/framing.mjs", args[1]], cwd=Path(args[0]).resolve(), check=False)
 
 
 def render(args):
@@ -223,6 +253,8 @@ def render(args):
     if len(args) < 3:
         die("usage: toon.py render <dir> <comp> <out.mp4> [--scale 1.3333]")
     proj = Path(args[0]).resolve()
+    if framing(args[:2]):
+        die("framing check failed: no render until every frame passes (see the FAIL lines above)")
     run([npx(), "remotion", "render", "src/index.ts", args[1], str(Path(args[2]).resolve()), "--codec", "h264", "--crf", "16",
          "--scale", scale, "--gl", os.environ.get("TOON_GL", "angle")], cwd=proj)
 
@@ -264,11 +296,11 @@ def kenney(args):
     print(f"{len(got)}/{len(want)} models in {dst}" + (f"; missing: {', '.join(sorted(want - got))}" if want - got else ""))
 
 
-CMDS = {"doctor": doctor, "init": init, "new": new, "voice": voice, "stills": stills, "sheet": sheet, "render": render,
+CMDS = {"doctor": doctor, "init": init, "new": new, "voice": voice, "stills": stills, "sheet": sheet, "framing": framing, "render": render,
         "mux": mux, "qa": qa, "kenney": kenney}
 
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] not in CMDS:
         print(__doc__)
         sys.exit(2)
-    CMDS[sys.argv[1]](sys.argv[2:])
+    sys.exit(CMDS[sys.argv[1]](sys.argv[2:]) or 0)

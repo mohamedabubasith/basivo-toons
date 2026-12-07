@@ -13,10 +13,20 @@ fs.mkdirSync(path.dirname(path.resolve(prefix)), { recursive: true });
 const browserExecutable = process.env.CHROME_PATH || null;
 const chromiumOptions = { gl: process.env.TOON_GL || "angle" };
 const serveUrl = await bundle({ entryPoint: path.resolve(process.env.TOON_ENTRY || "src/index.ts"), publicDir: path.resolve("public") });
-const composition = await selectComposition({ serveUrl, id, browserExecutable, chromiumOptions });
-const onBrowserLog = (l) => { if (l.type === "error" && !/\.glb.*404/.test(l.text)) console.log("[error]", l.text.slice(0, 300)); };
+const inputProps = { framecheck: true }; // each still logs its framing faults (frame.ts)
+const composition = await selectComposition({ serveUrl, id, browserExecutable, chromiumOptions, inputProps });
+let check = null;
+const onBrowserLog = (l) => {
+  if (l.text.startsWith("TOONCHECK ")) check = JSON.parse(l.text.slice(10));
+  else if (l.type === "error" && !/\.glb.*404/.test(l.text)) console.log("[error]", l.text.slice(0, 300));
+};
+let bad = 0;
 for (const f of frames.split(",").map(Number)) {
   const t0 = Date.now();
-  await renderStill({ composition, serveUrl, frame: f, output: `${prefix}${f}.jpg`, imageFormat: "jpeg", jpegQuality: 88, scale: Number(scale), browserExecutable, chromiumOptions, timeoutInMilliseconds: 180000, onBrowserLog });
-  console.log("still", f, ((Date.now() - t0) / 1000).toFixed(1) + "s");
+  check = null;
+  await renderStill({ composition, serveUrl, inputProps, frame: f, output: `${prefix}${f}.jpg`, imageFormat: "jpeg", jpegQuality: 88, scale: Number(scale), browserExecutable, chromiumOptions, timeoutInMilliseconds: 180000, onBrowserLog });
+  const why = check ? [...new Set(check.faults.map((x) => x.why))] : ["no framing data (not a toon video?)"];
+  if (check?.faults.length) bad++;
+  console.log("still", f, ((Date.now() - t0) / 1000).toFixed(1) + "s", `${composition.width}x${composition.height}`, why.length ? "FRAMING: " + why.join("; ") : "framing ok");
 }
+if (bad) console.log(`\n${bad} still(s) break the framing rules (frame.ts RULES): fix the camera or layout, then re-render them.`);

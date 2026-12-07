@@ -19,14 +19,20 @@ plugin's `scripts/`).
 - Jokes and claims in a true story are real, sourced facts.
 - English narration by default, one steady voice, no music under the first word.
 - Captions are off by default (the engine has none); add them only if the user asks.
-- Ask only for the topic (or script) and the length. Decide everything else, state the choices in one line, and build.
+- Ask only for the topic (or script), the length and the frame size if the user has not given it (default 1080x1920,
+  9:16). Decide everything else, state the choices in one line, and build.
+- **The frame size is the user's and it is strict.** Create the video at that size (`new --size`), design every
+  camera for it, and never crop, letterbox or reframe afterwards. `toon.py framing` must pass before any render:
+  the biggest character at least 25 % of the frame height (40-60 % for a full figure), every placed character's
+  whole head inside the frame, nothing closer than head and shoulders, any text inside the central 80 %.
 - Show the user stills before the full render; show the final mp4 and be honest about weak spots. Never claim it is
   perfect.
 
 ## Pipeline (tick every step)
 1. **Check the machine:** `$T doctor`. Fix what is missing first (node 20+, ffmpeg, numpy/scipy/pillow, uv).
-2. **Project:** `$T init <dir>` once per machine/folder, then `$T new <dir> <name>` per video. That creates
-   `src/videos/<name>/`, registers composition `<Name>Short` in `src/Root.tsx`, and copies the sound scripts to
+2. **Project:** `$T init <dir>` once per machine/folder, then `$T new <dir> <name> --size <WxH>` per video (also
+   `9:16`, `16:9`, `1:1`, `4:5`). That creates `src/videos/<name>/` (size in `W, H` of its `Bridge.tsx`), registers
+   composition `<Name>Short` at that size and its framing check `<Name>ShortFraming` in `src/Root.tsx`, and copies the sound scripts to
    `audio/<name>/`. Optional props: `$T kenney <dir> <nature-kit.zip> <fantasy-town-kit.zip>` (Kenney CC0 kits, the
    user downloads them from kenney.nl; without them the world just has fewer props).
 3. **Topic and facts.** One surprising story with a visible cause and effect, plus one everyday comparison that
@@ -48,15 +54,18 @@ plugin's `scripts/`).
    `CAMS` (keys `{f, dur?, cut?, s: f => {pos, look, fov, roll}}`), `KICKS`, `dofAt`, `FOREGROUND`. Each visual
    reaction lands 0-3 frames before its word in `words.json`. Follow `references/CAMERA.md`.
 9. **Stills before video:** `$T stills <dir> <Name>Short <f1,f2,...> --scale 0.5` (one frame per shot, plus every
-   key moment), then `$T sheet out/sheet.jpg out/stills/s_*.jpg` and LOOK at the sheet. Fix with
-   `references/MISTAKES.md` in hand. Repeat until every frame reads at a glance. Show the user the sheet.
+   key moment); each still prints its framing check. Then `$T framing <dir> <Name>Short` checks EVERY frame (about
+   a minute, nothing drawn) and lists each failing frame range with the reason. Fix every FAIL in the cameras or
+   layout (never by loosening `RULES` in `frame.ts`). Then `$T sheet out/sheet.jpg out/stills/s_*.jpg` and LOOK at
+   the sheet with `references/MISTAKES.md` in hand. Repeat until framing passes and every frame reads at a glance.
+   Show the user the sheet.
 10. **Sound** (`audio/<name>/`): mirror the picture's timing in `timeline.py` (shots, impacts, footfalls, swings:
     every sound tied to an on-screen event), design effects in `sfx.py`/`sfx_gen.py`, the score in `music.py`
     (original, synthesized by `instruments.py`), then `python audio/<name>/mix.py` → `mix.wav` + `cues.md`. Mix:
     voice leads at -14 LUFS (true peak -1.5 dB), music ducked under the voice, effects sparse. Lock the picture timing
     first: any later timing change means re-running the sound.
-11. **Render:** `$T render <dir> <Name>Short out/<name>/video.mp4 --scale 1.3333` (1440x2560; `--scale 1` for
-    1080x1920), then `$T mux out/<name>/video.mp4 audio/<name>/mix.wav out/<name>/final.mp4` (Remotion writes a
+11. **Render:** `$T render <dir> <Name>Short out/<name>/video.mp4 --scale 1.3333` (1440x2560 for 9:16; `--scale 1`
+    = the video's own size). It runs the framing check first and will not start while a frame fails. then `$T mux out/<name>/video.mp4 audio/<name>/mix.wav out/<name>/final.mp4` (Remotion writes a
     silent audio track; mux maps the real one).
 12. **QA:** `$T qa <dir> out/<name>/final.mp4 out/<name>/shots.json` (shots.json from
     `python scripts/bridge_shots.py src/videos/<name>/story.ts`): black/white/frozen/pop frames, loudness, sheets.

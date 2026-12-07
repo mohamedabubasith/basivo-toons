@@ -14,6 +14,7 @@ import { useThree } from "@react-three/fiber";
 import { EffectComposer } from "@react-three/postprocessing";
 import { BlendFunction, BloomEffect, ToneMappingEffect, ToneMappingMode } from "postprocessing";
 import { World, loadKit } from "./world";
+import { faults, judge, measure, onScreen, textBoxes } from "./frame";
 import { InkPass, noInkFallback } from "./ink";
 import { LensBlur, GrainEffect } from "./lensblur";
 import { GradeEffect, GRADES, GRADE_STRENGTH, gradeFor } from "./grade";
@@ -21,6 +22,8 @@ import { Kit } from "./build";
 import { TOTAL, FLASH_AT, SHOTS, layersAt, dofAt } from "./story";
 
 export const BRIDGE_FRAMES = TOTAL;
+/** the frame size the user asked for (`toon.py new --size`). Cameras, framing and the checks all follow it. */
+export const W = 1080, H = 1920;
 
 /** A/B switches for test stills only (Remotion inputProps `{ post: { ink: false, ... } }`); everything is on by default. */
 type PostToggles = { ink: boolean; lens: boolean; pre: boolean; bloom: boolean; grade: boolean; grain: boolean };
@@ -46,7 +49,7 @@ const useKit = () => {
   return kit;
 };
 
-const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
+const Inner: React.FC<{ id: number; kit: Kit; probe: boolean }> = ({ id, kit, probe }) => {
   const f = useCurrentFrame();
   const { camera, scene } = useThree();
   const world = useMemo(() => new World(kit), [kit]);
@@ -61,6 +64,12 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
     grain: new GrainEffect({ amount: 0.025, cellPx: 1.5 }), // film grain, OFF by default (inputProps post.grain): the reference measures no grain and it quadruples the file size
   }), [camera, scene]);
   useEffect(() => () => fx.ink.dispose(), [fx]);
+  // stills only (inputProps framecheck): log this frame's framing faults for `toon.py stills`
+  useEffect(() => {
+    if (!probe || !(getInputProps() as { framecheck?: boolean }).framecheck) return;
+    const el = document.querySelector("[data-toon-frame]");
+    console.log("TOONCHECK " + JSON.stringify({ f, faults: faults(measure(world.root, camera), el ? textBoxes(el) : []) }));
+  }, [f, probe, world, camera]);
   const post = useMemo(() => (
     <EffectComposer multisampling={4}>
       {on.ink ? <primitive object={fx.ink} dispose={null} /> : null}
@@ -93,11 +102,11 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
 
 /** test stills only: inputProps `{ post: { dpr: 0.5 } }` forces the WebGL buffer size (R3F clamps dpr to >= 1 by default) */
 const dprOverride = () => (getInputProps() as { post?: { dpr?: number } }).post?.dpr;
-const ShotView: React.FC<{ id: number; kit: Kit; alpha: number }> = ({ id, kit, alpha }) => (
+const ShotView: React.FC<{ id: number; kit: Kit; alpha: number; probe: boolean }> = ({ id, kit, alpha, probe }) => (
   <AbsoluteFill style={{ opacity: alpha }}>
-    <ThreeCanvas width={1080} height={1920} {...(dprOverride() ? { dpr: dprOverride() } : {})} shadows gl={{ antialias: false, stencil: false, powerPreference: "high-performance", toneMappingExposure: 1.0 }}
+    <ThreeCanvas width={W} height={H} {...(dprOverride() ? { dpr: dprOverride() } : {})} shadows gl={{ antialias: false, stencil: false, powerPreference: "high-performance", toneMappingExposure: 1.0 }}
       camera={{ fov: 40, near: 0.2, far: 1500 }}>
-      <Inner id={id} kit={kit} />
+      <Inner id={id} kit={kit} probe={probe} />
     </ThreeCanvas>
   </AbsoluteFill>
 );
@@ -108,9 +117,31 @@ export const BridgeShort: React.FC = () => {
   if (!kit) return null;
   const flash = f >= FLASH_AT && f < FLASH_AT + 4 ? [1, 0.75, 0.45, 0.2][f - FLASH_AT] : 0;
   return (
-    <AbsoluteFill style={{ background: "#cfe3f2" }}>
-      {layersAt(f).map((l, i) => <ShotView key={i ? "over" : "base"} id={l.id} kit={kit} alpha={l.alpha} />)}
+    <AbsoluteFill data-toon-frame style={{ background: "#cfe3f2" }}>
+      {layersAt(f).map((l, i) => <ShotView key={i ? "over" : "base"} id={l.id} kit={kit} alpha={l.alpha} probe={!i} />)}
       {flash > 0 && <AbsoluteFill style={{ background: "#ffffff", opacity: flash }} />}
     </AbsoluteFill>
   );
+};
+
+/** `toon.py framing`: poses the world for EVERY frame at the video's own aspect (no pixels drawn), checks each
+ *  frame with frame.ts and logs one TOONFRAMING line with the fails and warnings. */
+export const FramingProbe: React.FC = () => {
+  const [handle] = useState(() => delayRender("framing check", { timeoutInMilliseconds: 1_800_000 }));
+  useEffect(() => {
+    loadKit().then((kit) => {
+      const world = new World(kit), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(40, W / H, 0.2, 1500);
+      scene.add(world.root);
+      const per = [];
+      for (let f = 0; f < TOTAL; f++) {
+        const id = layersAt(f).reduce((a, b) => (b.alpha > a.alpha ? b : a)).id;
+        world.update(id, f, cam, scene);
+        const figs = measure(world.root, cam);
+        per.push({ f, shot: id, faults: faults(figs), hero: Math.max(0, ...figs.filter((g) => onScreen(g.box)).map((g) => g.h)) });
+      }
+      console.log("TOONFRAMING " + JSON.stringify({ size: `${W}x${H}`, frames: TOTAL, ...judge(per) }));
+      continueRender(handle);
+    });
+  }, [handle]);
+  return null;
 };
