@@ -17,7 +17,7 @@ Remotion, checks stills, renders and runs a frame-by-frame QA.
 
 A 50-second short made with this plugin: three shopkeepers introduce the Know This Daily, Map The News and
 Cheese Pull Club channels, then the basivo-toons studio shows how the video itself was built.
-[Watch the video](https://mohamedabubasith.github.io/basivo-toons/).
+[Watch the video](https://mohamedabubasith.github.io/basivo-toons/) or [on YouTube](https://youtube.com/shorts/LHvPB8oqPSI).
 
 ## Install
 ```
