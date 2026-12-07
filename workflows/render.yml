@@ -1,0 +1,40 @@
+name: toon-render
+# Render one composition of a basivo-toons project on a free GitHub runner (CPU) and upload the mp4.
+# Copy to .github/workflows/toon-render.yml in the repo that holds the project (package.json at the repo root,
+# or set PROJECT_DIR). Put the mix at audio/<name>/mix.wav to get a muxed final.mp4.
+on:
+  workflow_dispatch:
+    inputs:
+      composition: { description: "Composition id, e.g. LastTrainShort", required: true, type: string }
+      name: { description: "Video folder name under src/videos and audio/, e.g. last_train", required: true, type: string }
+      scale: { description: "1 = 1080x1920, 1.3333 = 1440x2560", required: false, default: "1", type: string }
+env:
+  PROJECT_DIR: .
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: "${{ env.PROJECT_DIR }}/package-lock.json" }
+      - name: Tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null
+      - name: Render
+        working-directory: ${{ env.PROJECT_DIR }}
+        env:
+          COMP: ${{ inputs.composition }}
+          NAME: ${{ inputs.name }}
+          SCALE: ${{ inputs.scale }}
+        run: |
+          case "$COMP$NAME$SCALE" in *[!A-Za-z0-9_.]*) echo "bad input"; exit 1;; esac
+          npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+          mkdir -p "out/$NAME"
+          npx remotion render src/index.ts "$COMP" "out/$NAME/video.mp4" --codec h264 --crf 16 --scale "$SCALE" --gl swiftshader --concurrency 4
+          if [ -f "audio/$NAME/mix.wav" ]; then
+            ffmpeg -v error -y -i "out/$NAME/video.mp4" -i "audio/$NAME/mix.wav" -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k -shortest -movflags +faststart "out/$NAME/final.mp4"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.name }}
+          path: ${{ env.PROJECT_DIR }}/out/${{ inputs.name }}/*.mp4

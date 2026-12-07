@@ -1,0 +1,8 @@
+basivo-toons includes work from:
+
+- claude-animated-shorts by Mr omi, https://github.com/mromidev/claude-animated-shorts (MIT, full text in
+  NOTICE.mromidev.txt): engine/src/videos/bridge/, engine/audio/, engine/scripts/ (except stills.mjs), and
+  skills/toon/references/{STYLE_BIBLE.md, SCRIPT_example.md, reports/}. Its reference frames and contact sheets are
+  not included.
+- Kokoro TTS voices (Apache-2.0), downloaded on first use from https://github.com/thewh1teagle/kokoro-onnx.
+- Optional Kenney models (CC0), downloaded by the user from https://kenney.nl.

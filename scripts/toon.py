@@ -1,0 +1,274 @@
+"""basivo-toons: the helper CLI behind the toon skill.
+
+  toon.py doctor                          check node, npm, ffmpeg, python packages, voice
+  toon.py init <dir>                      new Remotion project from the engine template (npm install)
+  toon.py new <dir> <name>                copy the bridge example to src/videos/<name> and register <Name>Short
+  toon.py voice <script.txt> <outdir> [--voice bm_george] [--speed 1.0] [--lang en-gb]
+                                          free Kokoro narration: voice.wav + words.json (word start/end/frame)
+  toon.py stills <dir> <comp> <frames> [--scale 0.5] [--out out/stills/s_]
+  toon.py sheet <out.jpg> <img> [<img> ...] [--cols 6]
+  toon.py render <dir> <comp> <out.mp4> [--scale 1.3333]
+  toon.py mux <video.mp4> <mix.wav> <final.mp4>
+  toon.py qa <dir> <final.mp4> [shots.json]
+  toon.py kenney <dir> <kit.zip> [<kit.zip> ...]   unpack the Kenney CC0 models the world loads
+
+Standard-library Python; the voice step runs Kokoro through uv (or an installed kokoro-onnx).
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import urllib.request
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ENGINE = HERE.parent / "engine"
+CACHE = Path(os.environ.get("TOON_CACHE", Path.home() / ".cache" / "basivo-toons"))
+KOKORO = {
+    "kokoro-v1.0.int8.onnx": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.int8.onnx",
+    "voices-v1.0.bin": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin",
+}
+FPS = 30
+
+
+def die(msg: str, code: int = 1):
+    print(f"toon: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+
+def run(cmd, cwd=None, check=True):
+    print("$", " ".join(str(c) for c in cmd), flush=True)
+    r = subprocess.run([str(c) for c in cmd], cwd=cwd)
+    if check and r.returncode:
+        die(f"command failed ({r.returncode}): {cmd[0]}")
+    return r.returncode
+
+
+def opt(args, name, default=None):
+    if name in args:
+        i = args.index(name)
+        val = args[i + 1]
+        del args[i:i + 2]
+        return val
+    return default
+
+
+def npx() -> str:
+    return "npx.cmd" if os.name == "nt" else "npx"
+
+
+# ------------------------------------------------------------------ doctor
+def doctor(_args):
+    ok = True
+    for tool, cmd in [("node", ["node", "-v"]), ("npm", ["npm", "-v"]), ("ffmpeg", ["ffmpeg", "-version"])]:
+        p = shutil.which(tool)
+        ver = subprocess.run(cmd, capture_output=True, text=True).stdout.splitlines()[0] if p else ""
+        print(f"{'ok ' if p else 'MISSING'} {tool} {ver}")
+        ok &= bool(p)
+    if shutil.which("node"):
+        major = int(re.sub(r"\D", "", subprocess.run(["node", "-v"], capture_output=True, text=True).stdout.split(".")[0]) or 0)
+        if major < 20:
+            print("MISSING node 20+ (Remotion 4 needs it)")
+            ok = False
+    for mod in ["numpy", "scipy", "PIL"]:
+        r = subprocess.run([sys.executable, "-c", f"import {mod}"], capture_output=True)
+        print(f"{'ok ' if r.returncode == 0 else 'MISSING'} python {mod}" + ("" if r.returncode == 0 else "  (pip install numpy scipy pillow: the sound and QA scripts need it)"))
+        ok &= r.returncode == 0
+    voice = shutil.which("uv") or subprocess.run([sys.executable, "-c", "import kokoro_onnx"], capture_output=True).returncode == 0
+    print(f"{'ok ' if voice else 'MISSING'} voice (uv, or pip install kokoro-onnx soundfile)")
+    sys.exit(0 if ok and voice else 1)
+
+
+# ------------------------------------------------------------------ project
+def init(args):
+    if not args:
+        die("usage: toon.py init <dir>")
+    dst = Path(args[0]).resolve()
+    if dst.exists() and any(dst.iterdir()):
+        die(f"{dst} is not empty")
+    shutil.copytree(ENGINE, dst, ignore=shutil.ignore_patterns("node_modules", "out"), dirs_exist_ok=True)
+    run(["npm", "install", "--no-audit", "--no-fund", "--loglevel=error"], cwd=dst)
+    print(f"\nproject ready: {dst}\nnext: toon.py new {dst} <name>   (and optionally toon.py kenney {dst} <kits.zip>)")
+
+
+def new(args):
+    if len(args) < 2:
+        die("usage: toon.py new <dir> <name>")
+    proj, name = Path(args[0]).resolve(), args[1]
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", name):
+        die("name: lower-case letters, digits and _ only (e.g. last_train)")
+    src, dst = proj / "src/videos/bridge", proj / "src/videos" / name
+    if dst.exists():
+        die(f"{dst} already exists")
+    shutil.copytree(src, dst)
+    (proj / "audio" / name).mkdir(parents=True, exist_ok=True)
+    for f in (proj / "audio").glob("*.py"):
+        shutil.copy(f, proj / "audio" / name / f.name)
+    comp = "".join(w.capitalize() for w in name.split("_")) + "Short"
+    root = proj / "src/Root.tsx"
+    s = root.read_text()
+    imp = f'import {{ BridgeShort as {comp}, BRIDGE_FRAMES as {comp}_FRAMES }} from "./videos/{name}/Bridge";\n'
+    s = s.replace("// toon:imports", imp + "// toon:imports").replace("  // toon:videos", f'  ["{comp}", {comp}, {comp}_FRAMES],\n  // toon:videos')
+    root.write_text(s)
+    print(f"composition {comp}: src/videos/{name}/ (story.ts = shots + cameras, build.ts = world, cast.ts = characters), sound: audio/{name}/")
+
+
+# ------------------------------------------------------------------ voice
+def _kokoro_files():
+    CACHE.mkdir(parents=True, exist_ok=True)
+    for name, url in KOKORO.items():
+        p = CACHE / name
+        if not p.exists():
+            print(f"downloading {name} (once) ...", flush=True)
+            tmp = p.with_suffix(".part")
+            urllib.request.urlretrieve(url, tmp)
+            tmp.rename(p)
+    return CACHE / "kokoro-v1.0.int8.onnx", CACHE / "voices-v1.0.bin"
+
+
+def _weights(words):
+    """Relative spoken length per word: vowel groups (syllables) + a pause after punctuation."""
+    out = []
+    for w in words:
+        syl = max(1, len(re.findall(r"[aeiouy]+", w.lower())))
+        pause = 2.2 if re.search(r"[.!?]$", w) else 1.2 if re.search(r"[,;:]$|\.\.\.$", w) else 0
+        out.append(syl + 0.6 + pause)
+    return out
+
+
+def voice(args):
+    if len(args) < 2:
+        die("usage: toon.py voice <script.txt> <outdir> [--voice bm_george] [--speed 1.0] [--lang en-gb]")
+    try:
+        import kokoro_onnx  # noqa: F401
+        import soundfile  # noqa: F401
+    except ImportError:
+        if not shutil.which("uv"):
+            die("the voice needs uv (https://docs.astral.sh/uv/) or: pip install kokoro-onnx soundfile")
+        sys.exit(subprocess.run(["uv", "run", "-q", "--python", "3.12", "--with", "kokoro-onnx==0.6.1", "--with", "soundfile",
+                                 "python", str(Path(__file__).resolve()), "voice", *args]).returncode)
+    import numpy as np
+    import soundfile as sf
+    from kokoro_onnx import Kokoro
+
+    vname, speed, lang = opt(args, "--voice", "bm_george"), float(opt(args, "--speed", "1.0")), opt(args, "--lang", "en-gb")
+    gap, para_gap = float(opt(args, "--gap", "0.35")), float(opt(args, "--para-gap", "0.8"))
+    text, out = Path(args[0]).read_text(encoding="utf-8"), Path(args[1])
+    out.mkdir(parents=True, exist_ok=True)
+    model, voices = _kokoro_files()
+    k = Kokoro(str(model), str(voices))
+    paras = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip() and not p.strip().startswith("#")]
+    sr, t, chunks, words = 24000, 0.3, [], []
+    for pi, para in enumerate(paras):
+        sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", " ".join(para.split())) if s.strip()]
+        for si, sent in enumerate(sentences):
+            if pi or si:
+                t += para_gap if si == 0 else gap
+            a, sr = k.create(sent, voice=vname, speed=speed, lang=lang)
+            nz = np.nonzero(np.abs(a) > 0.01)[0]
+            if len(nz):
+                a = a[max(0, nz[0] - int(0.01 * sr)): nz[-1] + int(0.1 * sr)]
+            d = len(a) / sr
+            chunks.append((t, a))
+            ws = sent.split()
+            wt = _weights(ws)
+            tot, acc = sum(wt), 0.0
+            for w, x in zip(ws, wt):
+                a0 = t + 0.03 + (d - 0.12) * acc / tot
+                acc += x
+                a1 = t + 0.03 + (d - 0.12) * acc / tot
+                words.append({"word": re.sub(r"[^\w'-]", "", w), "text": w, "start": round(a0, 3), "end": round(a1, 3), "frame": int(a0 * FPS)})
+            t += d
+    total = t + 0.5
+    buf = np.zeros(int(total * sr) + 1, np.float32)
+    for t0, a in chunks:
+        s0 = int(t0 * sr)
+        buf[s0:s0 + len(a)] += a
+    sf.write(out / "voice.wav", buf, sr)
+    (out / "words.json").write_text(json.dumps(words, indent=1))
+    print(f"voice.wav {total:.2f} s ({int(total * FPS)} frames), {len(words)} words -> {out}")
+    print("word times are estimates from syllables: check the key words by ear and fix words.json before timing shots to them")
+
+
+# ------------------------------------------------------------------ pictures
+def stills(args):
+    scale, prefix = opt(args, "--scale", "0.5"), opt(args, "--out", "out/stills/s_")
+    if len(args) < 3:
+        die("usage: toon.py stills <dir> <comp> <frames> [--scale 0.5] [--out out/stills/s_]")
+    proj = Path(args[0]).resolve()
+    run(["node", "scripts/stills.mjs", args[1], prefix, args[2], scale], cwd=proj)
+
+
+def sheet(args):
+    cols = int(opt(args, "--cols", "6"))
+    if len(args) < 2:
+        die("usage: toon.py sheet <out.jpg> <img> [<img> ...] [--cols 6]")
+    out, imgs = args[0], args[1:]
+    rows = (len(imgs) + cols - 1) // cols
+    inputs = sum((["-i", i] for i in imgs), [])
+    scaled = "".join(f"[{i}:v]scale=270:480[v{i}];" for i in range(len(imgs)))
+    blanks = cols * rows - len(imgs)
+    pads = "".join(f"color=black:s=270x480:d=1[b{i}];" for i in range(blanks))
+    tiles = "".join(f"[v{i}]" for i in range(len(imgs))) + "".join(f"[b{i}]" for i in range(blanks))
+    layout = "|".join(f"{(i % cols) * 270}_{(i // cols) * 480}" for i in range(cols * rows))
+    run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", f"{scaled}{pads}{tiles}xstack=inputs={cols * rows}:layout={layout}", "-frames:v", "1", out])
+    print(out)
+
+
+def render(args):
+    scale = opt(args, "--scale", "1.3333")
+    if len(args) < 3:
+        die("usage: toon.py render <dir> <comp> <out.mp4> [--scale 1.3333]")
+    proj = Path(args[0]).resolve()
+    run([npx(), "remotion", "render", "src/index.ts", args[1], str(Path(args[2]).resolve()), "--codec", "h264", "--crf", "16",
+         "--scale", scale, "--gl", os.environ.get("TOON_GL", "angle")], cwd=proj)
+
+
+def mux(args):
+    if len(args) < 3:
+        die("usage: toon.py mux <video.mp4> <mix.wav> <final.mp4>")
+    run(["ffmpeg", "-v", "error", "-y", "-i", args[0], "-i", args[1], "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
+         "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", args[2]])
+    print(args[2])
+
+
+def qa(args):
+    if len(args) < 2:
+        die("usage: toon.py qa <dir> <final.mp4> [shots.json]")
+    proj = Path(args[0]).resolve()
+    run([sys.executable, "scripts/short_qa.py", str(Path(args[1]).resolve()), "out/qa", *args[2:]], cwd=proj)
+
+
+def kenney(args):
+    if len(args) < 2:
+        die("usage: toon.py kenney <dir> <kit.zip> [...]   (Nature Kit + Fantasy Town Kit from https://kenney.nl, CC0)")
+    proj = Path(args[0]).resolve()
+    want = set()
+    for w in (proj / "src/videos").glob("*/world.ts"):
+        m = re.search(r"const KENNEY = \[([^\]]*)\]", w.read_text(), re.S)
+        if m:
+            want |= set(re.findall(r'"([^"]+)"', m.group(1)))
+    dst = proj / "public/bridge/kenney"
+    dst.mkdir(parents=True, exist_ok=True)
+    got = set()
+    for z in args[1:]:
+        with zipfile.ZipFile(z) as zf:
+            for n in zf.namelist():
+                stem = Path(n).stem
+                if n.lower().endswith(".glb") and stem in want and stem not in got:
+                    (dst / f"{stem}.glb").write_bytes(zf.read(n))
+                    got.add(stem)
+    print(f"{len(got)}/{len(want)} models in {dst}" + (f"; missing: {', '.join(sorted(want - got))}" if want - got else ""))
+
+
+CMDS = {"doctor": doctor, "init": init, "new": new, "voice": voice, "stills": stills, "sheet": sheet, "render": render,
+        "mux": mux, "qa": qa, "kenney": kenney}
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2 or sys.argv[1] not in CMDS:
+        print(__doc__)
+        sys.exit(2)
+    CMDS[sys.argv[1]](sys.argv[2:])
