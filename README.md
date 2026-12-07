@@ -11,6 +11,14 @@ Remotion, checks stills, renders and runs a frame-by-frame QA.
 - **Original sound:** effects and music are synthesized from code, ducked under the voice, mixed to -14 LUFS.
 - **Checks before you spend a render:** stills, contact sheets, a camera and mistakes checklist, and frame QA.
 
+## Demo
+
+[![basivo-toons demo: tap to play](docs/demo-poster.jpg)](https://github.com/mohamedabubasith/basivo-toons/raw/main/docs/demo.mp4)
+
+A 50-second short made with this plugin: three shopkeepers introduce the Know This Daily, Map The News and
+Cheese Pull Club channels, then the basivo-toons studio shows how the video itself was built.
+[Watch the video](https://github.com/mohamedabubasith/basivo-toons/raw/main/docs/demo.mp4).
+
 ## Install
 ```
 /plugin marketplace add mohamedabubasith/basivo-plugins
