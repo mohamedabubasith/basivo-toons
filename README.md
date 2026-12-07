@@ -50,9 +50,5 @@ QA, and the final mp4.
 
 Render in the cloud: copy `workflows/render.yml` to your project's `.github/workflows/`.
 
-## Credits
-The engine and the measured look reports come from
-[claude-animated-shorts](https://github.com/mromidev/claude-animated-shorts) by Mr omi (MIT). See `NOTICE`.
-
 ## License
 MIT
