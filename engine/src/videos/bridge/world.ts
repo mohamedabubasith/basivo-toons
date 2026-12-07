@@ -427,7 +427,7 @@ export class World {
       const a = p.geo === "swing" ? this.swing : this.actor(ai++);
       const [w, h, k] = p.size ?? [300, 500, 0.5];
       a.r = this.pool.req(p.key, w, h, k, p.draw);
-      a.mesh.visible = true;
+      a.mesh.visible = true; a.mesh.userData.prop = !!p.prop;
       a.mesh.position.set(p.x, p.y, p.z);
       a.mesh.rotation.set(0, p.yaw ?? Math.atan2(cam.position.x - p.x, cam.position.z - p.z), p.roll ?? 0);
       a.mesh.scale.set(p.mirror ? -sc2 : sc2, sc2, sc2);

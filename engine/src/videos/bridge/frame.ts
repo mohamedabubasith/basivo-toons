@@ -55,22 +55,23 @@ export const measure = (root: THREE.Object3D, cam: THREE.Camera): Fig[] => {
   const out: Fig[] = [];
   for (const o of root.children) {
     const m = o as THREE.Mesh, a = m.userData.actor as Actor | undefined;
-    if (!a || !m.visible || !a.r?.tex) continue;
-    if (v.setFromMatrixPosition(m.matrixWorld).applyMatrix4(cam.matrixWorldInverse).z > -0.2) continue; // behind the lens
+    if (!a || !m.visible || !a.r?.tex || m.userData.prop) continue; // props (Place.prop) are not characters
     const gb = m.geometry.boundingBox ?? (m.geometry.computeBoundingBox(), m.geometry.boundingBox!);
     const [u0, t0, u1, t1, hu0, hu1] = bounds(a.r.key, a.r.tex.image as CanvasImageSource);
     const X = (u: number) => gb.min.x + u * (gb.max.x - gb.min.x), Y = (t: number) => gb.max.y - t * (gb.max.y - gb.min.y);
-    const proj = (ua: number, ub: number, ta: number, tb: number): Box => {
+    const proj = (ua: number, ub: number, ta: number, tb: number): Box | null => {
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const u of [ua, ub]) for (const t of [ta, tb]) {
+        // a corner at or behind the lens projects to nonsense: that card brushes the camera, skip it
+        if (v.set(X(u), Y(t), 0).applyMatrix4(m.matrixWorld).applyMatrix4(cam.matrixWorldInverse).z > -0.2) return null;
         v.set(X(u), Y(t), 0).applyMatrix4(m.matrixWorld).project(cam);
         const x = (v.x + 1) / 2, y = (1 - v.y) / 2;
         x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
       }
       return [x0, y0, x1, y1];
     };
-    const box = proj(u0, u1, t0, t1);
-    out.push({ box, head: proj(hu0, hu1, t0, t0 + RULES.headPart * (t1 - t0)), h: box[3] - box[1] });
+    const box = proj(u0, u1, t0, t1), head = proj(hu0, hu1, t0, t0 + RULES.headPart * (t1 - t0));
+    if (box && head) out.push({ box, head, h: box[3] - box[1] });
   }
   return out;
 };
@@ -88,7 +89,9 @@ export const faults = (figs: Fig[], texts: Box[] = []): { f: Fault; why: string 
   }
   const seen = figs.filter((g) => onScreen(g.box));
   if (!seen.length) return [...out, { f: "empty", why: "no character on screen" }];
-  const hero = seen.reduce((a, b) => (b.h > a.h ? b : a));
+  // the hero is the biggest character whose body centre is across the frame, not a card brushing past the edge
+  const mid = seen.filter((g) => (g.box[0] + g.box[2]) / 2 >= 0 && (g.box[0] + g.box[2]) / 2 <= 1);
+  const hero = (mid.length ? mid : seen).reduce((a, b) => (b.h > a.h ? b : a));
   if (hero.h < RULES.heroMin) out.push({ f: "tiny", why: `biggest character only ${pct(hero.h)} of the frame height (min ${pct(RULES.heroMin)})` });
   if (hero.h > RULES.tightMax) out.push({ f: "tight", why: `closer than head and shoulders (figure ${hero.h.toFixed(1)} x the frame height, max ${RULES.tightMax})` });
   for (const g of seen) {
