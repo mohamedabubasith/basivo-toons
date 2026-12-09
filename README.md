@@ -6,7 +6,9 @@ an original synthesized score and sound effects. Claude writes the story, builds
 Remotion, checks stills, renders and runs a frame-by-frame QA.
 
 - **No AI video model and no paid service.** Everything is code, rendered locally or on a free GitHub Actions runner.
-- **Real animation:** walking, acting, moving props and cameras, not still pictures with a zoom.
+- **Real animation:** walking, acting, moving props and cameras, not still pictures with a zoom. 60 fps by default.
+- **A film-grammar camera kit:** shot sizes, angles, over-the-shoulder, two-shots, tracking, arcs, cranes, whip pans,
+  dolly zoom, focus pulls, thirds and look room, worked out for any frame size.
 - **Free narration** with Kokoro voices and word timings, so every reaction lands on its word.
 - **Original sound:** effects and music are synthesized from code, ducked under the voice, mixed to -14 LUFS.
 - **Checks before you spend a render:** stills, contact sheets, a camera and mistakes checklist, and frame QA.
@@ -39,12 +41,13 @@ QA, and the final mp4.
 |---|---|
 | `doctor` | checks node, ffmpeg, Python packages and the voice |
 | `init <dir>` | new project from the engine template |
-| `new <dir> <name> [--size 1080x1920]` | copies the example to `src/videos/<name>` and registers `<Name>Short` at your frame size (`WxH`, or `9:16`, `16:9`, `1:1`, `4:5`) |
+| `new <dir> <name> [--size 1080x1920] [--fps 60]` | copies the example to `src/videos/<name>` and registers `<Name>Short` at your frame size (`WxH`, or `9:16`, `16:9`, `1:1`, `4:5`) and frame rate (60 by default) |
 | `voice <script.txt> <outdir>` | Kokoro narration: `voice.wav` + `words.json` |
 | `stills <dir> <comp> <frames>` | test stills (bundles once); prints each still's framing check, text included |
 | `sheet <out.jpg> <imgs...>` | contact sheet |
 | `framing <dir> <comp>` | checks every frame at the video's size: no tiny characters, no cut heads, no closer than head and shoulders |
-| `render <dir> <comp> <out.mp4>` | final render (`--scale 1.3333` = 1440x2560 for 9:16); runs `framing` first and stops on a fail |
+| `render <dir> <comp> <out.mp4>` | final render (`--scale 4/3` = 1440x2560 for 9:16); runs `framing` first and stops on a fail |
+| `info <dir> <comp>` | the composition's output size, fps and frame count (JSON) |
 | `mux <video> <mix.wav> <final>` | puts the real sound on the render |
 | `qa <dir> <final.mp4>` | black, white, frozen and pop frames, loudness, sheets |
 | `kenney <dir> <zips...>` | unpacks the optional Kenney CC0 props |

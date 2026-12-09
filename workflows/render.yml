@@ -7,13 +7,13 @@ on:
     inputs:
       composition: { description: "Composition id, e.g. LastTrainShort", required: true, type: string }
       name: { description: "Video folder name under src/videos and audio/, e.g. last_train", required: true, type: string }
-      scale: { description: "1 = 1080x1920, 1.3333 = 1440x2560", required: false, default: "1", type: string }
+      scale: { description: "1 = 1080x1920, 1.3333333333333333 = 1440x2560 (exact 4/3)", required: false, default: "1", type: string }
 env:
   PROJECT_DIR: .
 jobs:
   render:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 300 # 60 fps full-size renders on a CPU runner
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

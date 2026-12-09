@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0 (2026-12-09)
+- Camera kit (`camera.ts`): name shots like a film crew (`shot` with sizes ews/ws/fs/mws/ms/mcu/cu, angles eye/low/
+  worm/high/bird, thirds and look room; `two` with the 180-degree rule; `ots`, `pov`, `insert`, `establish`) and
+  moves (`push`, `pull`, `zoom`, `track` with lag and lead room, `arc`, `crane`, `move`, `whip`, `vertigo`,
+  `handheld`, `dutch`, `shake`), plus focus (`eyes`, `rack` focus pulls, `blur` per size). It computes distance,
+  height and lens for the video's own frame size. `scripts/camera_check.mjs` asserts the framing maths at 9:16,
+  16:9 and 1:1. `references/CAMERA.md` rewritten as a film-grammar guide (coverage, sizes, angles, composition,
+  motivated moves, cutting, focus).
+- 60 fps by default: `format.ts` holds the size and `OUT_FPS`; story timings stay in 30 fps story frames and each
+  output frame poses the story between them. `toon.py new --fps`, stills take story frames, QA scales shots to the
+  video's fps.
+- Render: `--scale 4/3` by default (exact; `1.3333` gave 2559.936 px and Remotion refused it); `toon.py info`
+  prints a composition's output size, fps and frames. Drafts only use `post.dpr` 0.5.
+- Framing check warns about too much headroom in close shots and frames that cut a character at the ankles.
+- `bridge_shots.py` writes `out/<name>/shots.json` for any video.
+
 ## 0.2.0 (2026-12-08)
 - Frame size is the user's and strict: `toon.py new --size WxH` (or `9:16`, `16:9`, `1:1`, `4:5`) sets the video's
   size; Root registers each video at its own size and the sheet keeps its aspect.

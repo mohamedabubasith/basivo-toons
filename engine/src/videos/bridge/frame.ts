@@ -105,6 +105,18 @@ export const faults = (figs: Fig[], texts: Box[] = []): { f: Fault; why: string 
   return out;
 };
 
+/** film-grammar warnings (they never block a render): dead space over the head in a close shot, and a frame edge
+ *  that cuts the hero at the feet or ankles (show the feet, or cut at the knees or waist) */
+export const notes = (figs: Fig[]): string[] => {
+  const seen = figs.filter((g) => onScreen(g.box));
+  if (!seen.length) return [];
+  const hero = seen.reduce((a, b) => (b.h > a.h ? b : a)), out: string[] = [];
+  if (hero.h >= 0.9 && hero.box[1] > 0.18) out.push(`too much headroom: the head starts ${pct(hero.box[1])} down in a close shot (eyes belong near the upper third)`);
+  const below = hero.box[3] - 1;
+  if (below > 0 && below < 0.06 * hero.h) out.push("the frame edge cuts the hero at the feet or ankles (show the feet, or cut at the knees)");
+  return out;
+};
+
 /** text line boxes inside el, as fractions of el's box */
 export const textBoxes = (el: Element): Box[] => {
   const r = el.getBoundingClientRect(), out: Box[] = [];
@@ -124,7 +136,7 @@ export const textBoxes = (el: Element): Box[] => {
 };
 
 /** runs of the same fault across frames: longer than its tolerance = fail. 25-40 % heroes for over 1 s = warn */
-export const judge = (perFrame: { f: number; shot: number; faults: { f: Fault; why: string }[]; hero: number }[]) => {
+export const judge = (perFrame: { f: number; shot: number; faults: { f: Fault; why: string }[]; hero: number; notes?: string[] }[]) => {
   const fails: { fault: Fault; a: number; b: number; shot: number; why: string }[] = [];
   const open = new Map<Fault, { a: number; b: number; shot: number; why: string }>();
   const close = (k: Fault) => {
@@ -133,8 +145,11 @@ export const judge = (perFrame: { f: number; shot: number; faults: { f: Fault; w
     open.delete(k);
   };
   let small = 0;
-  const warns: string[] = [];
+  const warns: string[] = [], runs = new Map<string, number>();
   for (const p of perFrame) {
+    // a film-grammar note held for over 1 s = one warning
+    for (const k of [...runs.keys()]) if (!p.notes?.includes(k)) runs.delete(k);
+    for (const n of p.notes ?? []) { const r = (runs.get(n) ?? 0) + 1; runs.set(n, r); if (r === 31) warns.push(`frame ${p.f - 30}+ (shot ${p.shot}): ${n}`); }
     const now = new Set(p.faults.map((x) => x.f));
     for (const k of [...open.keys()]) if (!now.has(k)) close(k);
     for (const x of p.faults) {

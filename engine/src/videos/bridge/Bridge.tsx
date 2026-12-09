@@ -14,16 +14,18 @@ import { useThree } from "@react-three/fiber";
 import { EffectComposer } from "@react-three/postprocessing";
 import { BlendFunction, BloomEffect, ToneMappingEffect, ToneMappingMode } from "postprocessing";
 import { World, loadKit } from "./world";
-import { faults, judge, measure, onScreen, textBoxes } from "./frame";
+import { faults, judge, measure, notes, onScreen, textBoxes } from "./frame";
 import { InkPass, noInkFallback } from "./ink";
 import { LensBlur, GrainEffect } from "./lensblur";
 import { GradeEffect, GRADES, GRADE_STRENGTH, gradeFor } from "./grade";
 import { Kit } from "./build";
 import { TOTAL, FLASH_AT, SHOTS, layersAt, dofAt } from "./story";
+import { W, H, OUT_FPS, storyFrame, outFrames } from "./format";
 
-export const BRIDGE_FRAMES = TOTAL;
-/** the frame size the user asked for (`toon.py new --size`). Cameras, framing and the checks all follow it. */
-export const W = 1080, H = 1920;
+/** size and frame rate live in format.ts (`toon.py new --size WxH --fps N` writes it) */
+export { W, H, OUT_FPS };
+/** composition length in OUTPUT frames (story.ts TOTAL is in story frames at 30 fps) */
+export const BRIDGE_FRAMES = outFrames(TOTAL);
 
 /** A/B switches for test stills only (Remotion inputProps `{ post: { ink: false, ... } }`); everything is on by default. */
 type PostToggles = { ink: boolean; lens: boolean; pre: boolean; bloom: boolean; grade: boolean; grain: boolean };
@@ -50,7 +52,7 @@ const useKit = () => {
 };
 
 const Inner: React.FC<{ id: number; kit: Kit; probe: boolean }> = ({ id, kit, probe }) => {
-  const f = useCurrentFrame();
+  const f = storyFrame(useCurrentFrame()); // fractional story frame at 60 fps
   const { camera, scene } = useThree();
   const world = useMemo(() => new World(kit), [kit]);
   const target = useMemo(() => new THREE.Vector3(), []);
@@ -91,7 +93,7 @@ const Inner: React.FC<{ id: number; kit: Kit; probe: boolean }> = ({ id, kit, pr
   fx.lens.focus = Math.max(0.3, fpt.sub(cam.position).dot(fwd));
   fx.lens.cInf = d.cInf;
   gradeFor(fx.grade, SHOTS[id - 1].light);
-  fx.grain.seed = f; // deterministic per frame
+  fx.grain.seed = Math.round(f * 8); // deterministic per output frame
   return (
     <>
       <primitive object={world.root} dispose={null} />
@@ -100,7 +102,7 @@ const Inner: React.FC<{ id: number; kit: Kit; probe: boolean }> = ({ id, kit, pr
   );
 };
 
-/** test stills only: inputProps `{ post: { dpr: 0.5 } }` forces the WebGL buffer size (R3F clamps dpr to >= 1 by default) */
+/** draft renders only: inputProps `{ post: { dpr: 0.5 } }` draws the 3D at half size (soft). Final renders leave it out. */
 const dprOverride = () => (getInputProps() as { post?: { dpr?: number } }).post?.dpr;
 const ShotView: React.FC<{ id: number; kit: Kit; alpha: number; probe: boolean }> = ({ id, kit, alpha, probe }) => (
   <AbsoluteFill style={{ opacity: alpha }}>
@@ -112,10 +114,10 @@ const ShotView: React.FC<{ id: number; kit: Kit; alpha: number; probe: boolean }
 );
 
 export const BridgeShort: React.FC = () => {
-  const f = useCurrentFrame();
+  const f = storyFrame(useCurrentFrame());
   const kit = useKit();
   if (!kit) return null;
-  const flash = f >= FLASH_AT && f < FLASH_AT + 4 ? [1, 0.75, 0.45, 0.2][f - FLASH_AT] : 0;
+  const fl = Math.floor(f) - FLASH_AT, flash = fl >= 0 && fl < 4 ? [1, 0.75, 0.45, 0.2][fl] : 0;
   return (
     <AbsoluteFill data-toon-frame style={{ background: "#cfe3f2" }}>
       {layersAt(f).map((l, i) => <ShotView key={i ? "over" : "base"} id={l.id} kit={kit} alpha={l.alpha} probe={!i} />)}
@@ -137,7 +139,7 @@ export const FramingProbe: React.FC = () => {
         const id = layersAt(f).reduce((a, b) => (b.alpha > a.alpha ? b : a)).id;
         world.update(id, f, cam, scene);
         const figs = measure(world.root, cam);
-        per.push({ f, shot: id, faults: faults(figs), hero: Math.max(0, ...figs.filter((g) => onScreen(g.box)).map((g) => g.h)) });
+        per.push({ f, shot: id, faults: faults(figs), notes: notes(figs), hero: Math.max(0, ...figs.filter((g) => onScreen(g.box)).map((g) => g.h)) });
       }
       console.log("TOONFRAMING " + JSON.stringify({ size: `${W}x${H}`, frames: TOTAL, ...judge(per) }));
       continueRender(handle);

@@ -2,15 +2,16 @@
 
   toon.py doctor                          check node, npm, ffmpeg, python packages, voice
   toon.py init <dir>                      new Remotion project from the engine template (npm install)
-  toon.py new <dir> <name> [--size 1080x1920 | 9:16 | 16:9 | 1:1 | 4:5]
+  toon.py new <dir> <name> [--size 1080x1920 | 9:16 | 16:9 | 1:1 | 4:5] [--fps 60]
                                           copy the bridge example to src/videos/<name> and register <Name>Short at
-                                          the user's frame size (default 1080x1920)
+                                          the user's frame size (default 1080x1920) and frame rate (default 60)
   toon.py voice <script.txt> <outdir> [--voice bm_george] [--speed 1.0] [--lang en-gb]
                                           free Kokoro narration: voice.wav + words.json (word start/end/frame)
-  toon.py stills <dir> <comp> <frames> [--scale 0.5] [--out out/stills/s_]
+  toon.py stills <dir> <comp> <frames> [--scale 0.5] [--out out/stills/s_]   frames = STORY frames (30/s)
   toon.py sheet <out.jpg> <img> [<img> ...] [--cols 6]
   toon.py framing <dir> <comp>            check EVERY frame against the framing rules at the video's size
-  toon.py render <dir> <comp> <out.mp4> [--scale 1.3333]   (runs framing first; stops on a fail)
+  toon.py render <dir> <comp> <out.mp4> [--scale 4/3]   (runs framing first; stops on a fail)
+  toon.py info <dir> <comp>               the composition's width, height, fps and output frames (JSON)
   toon.py mux <video.mp4> <mix.wav> <final.mp4>
   toon.py qa <dir> <final.mp4> [shots.json]
   toon.py kenney <dir> <kit.zip> [<kit.zip> ...]   unpack the Kenney CC0 models the world loads
@@ -111,8 +112,11 @@ def parse_size(v: str):
 
 def new(args):
     w, h = parse_size(opt(args, "--size", "1080x1920"))
+    fps = int(opt(args, "--fps", "60"))
+    if fps not in (24, 25, 30, 48, 50, 60):
+        die("fps: 24, 25, 30, 48, 50 or 60 (story timings stay at 30 story frames a second)")
     if len(args) < 2:
-        die("usage: toon.py new <dir> <name> [--size 1080x1920]")
+        die("usage: toon.py new <dir> <name> [--size 1080x1920] [--fps 60]")
     proj, name = Path(args[0]).resolve(), args[1]
     if not re.fullmatch(r"[a-z][a-z0-9_]*", name):
         die("name: lower-case letters, digits and _ only (e.g. last_train)")
@@ -120,20 +124,31 @@ def new(args):
     if dst.exists():
         die(f"{dst} already exists")
     shutil.copytree(src, dst)
-    b = dst / "Bridge.tsx"
-    b.write_text(re.sub(r"export const W = \d+, H = \d+;", f"export const W = {w}, H = {h};", b.read_text(), count=1))
+    fmt = dst / "format.ts"  # engines from before 0.3 keep W, H in Bridge.tsx and play at 30 fps
+    if fmt.exists():
+        t = re.sub(r"export const W = \d+, H = \d+;", f"export const W = {w}, H = {h};", fmt.read_text(), count=1)
+        fmt.write_text(re.sub(r"export const OUT_FPS = \d+;", f"export const OUT_FPS = {fps};", t, count=1))
+    else:
+        b = dst / "Bridge.tsx"
+        b.write_text(re.sub(r"export const W = \d+, H = \d+;", f"export const W = {w}, H = {h};", b.read_text(), count=1))
+        fps = 30
     (proj / "audio" / name).mkdir(parents=True, exist_ok=True)
     for f in (proj / "audio").glob("*.py"):
         shutil.copy(f, proj / "audio" / name / f.name)
     comp = "".join(w.capitalize() for w in name.split("_")) + "Short"
     root = proj / "src/Root.tsx"
     s = root.read_text()
+    six = "fps]" in s  # Root.tsx from 0.3 on carries the frame rate per video (0.3+)
     imp = (f'import {{ BridgeShort as {comp}, BRIDGE_FRAMES as {comp}_FRAMES, W as {comp}_W, H as {comp}_H, '
-           f'FramingProbe as {comp}Framing }} from "./videos/{name}/Bridge";\n')
-    s = s.replace("// toon:imports", imp + "// toon:imports").replace(
-        "  // toon:videos", f'  ["{comp}", {comp}, {comp}_FRAMES, {comp}_W, {comp}_H],\n  ["{comp}Framing", {comp}Framing, 1, 64, 64],\n  // toon:videos')
+           + (f'OUT_FPS as {comp}_FPS, ' if six else "") + f'FramingProbe as {comp}Framing }} from "./videos/{name}/Bridge";\n')
+    row = (f'  ["{comp}", {comp}, {comp}_FRAMES, {comp}_W, {comp}_H, {comp}_FPS],\n  ["{comp}Framing", {comp}Framing, 1, 64, 64, 30],\n'
+           if six else f'  ["{comp}", {comp}, {comp}_FRAMES, {comp}_W, {comp}_H],\n  ["{comp}Framing", {comp}Framing, 1, 64, 64],\n')
+    if six and not fmt.exists():
+        die("this project's Root.tsx wants format.ts (engine 0.3) but the copied video has none")
+    s = s.replace("// toon:imports", imp + "// toon:imports").replace("  // toon:videos", row + "  // toon:videos")
     root.write_text(s)
-    print(f"composition {comp} at {w}x{h}: src/videos/{name}/ (story.ts = shots + cameras, build.ts = world, cast.ts = characters), sound: audio/{name}/")
+    print(f"composition {comp} at {w}x{h}, {fps} fps: src/videos/{name}/ (story.ts = shots + cameras, camera.ts = the camera kit, "
+          f"build.ts = world, cast.ts = characters), sound: audio/{name}/")
 
 
 # ------------------------------------------------------------------ voice
@@ -217,7 +232,7 @@ def voice(args):
 def stills(args):
     scale, prefix = opt(args, "--scale", "0.5"), opt(args, "--out", "out/stills/s_")
     if len(args) < 3:
-        die("usage: toon.py stills <dir> <comp> <frames> [--scale 0.5] [--out out/stills/s_]")
+        die("usage: toon.py stills <dir> <comp> <story frames, 30/s> [--scale 0.5] [--out out/stills/s_]")
     proj = Path(args[0]).resolve()
     run(["node", "scripts/stills.mjs", args[1], prefix, args[2], scale], cwd=proj)
 
@@ -248,10 +263,25 @@ def framing(args):
     return run(["node", "scripts/framing.mjs", args[1]], cwd=Path(args[0]).resolve(), check=False)
 
 
+def _scale(v: str) -> str:
+    """'4/3' or '1.5' -> the exact float Remotion needs (1.3333 gives 2559.936 px and Remotion refuses it)"""
+    n, _, d = v.partition("/")
+    x = float(n) / float(d or 1)
+    if x <= 0:
+        die(f"bad --scale {v}")
+    return repr(x)
+
+
+def info(args):
+    if len(args) < 2:
+        die("usage: toon.py info <dir> <comp>   (prints the composition's width, height, fps and frames as JSON)")
+    return run(["node", "scripts/info.mjs", args[1]], cwd=Path(args[0]).resolve())
+
+
 def render(args):
-    scale = opt(args, "--scale", "1.3333")
+    scale = _scale(opt(args, "--scale", "4/3"))
     if len(args) < 3:
-        die("usage: toon.py render <dir> <comp> <out.mp4> [--scale 1.3333]")
+        die("usage: toon.py render <dir> <comp> <out.mp4> [--scale 4/3]")
     proj = Path(args[0]).resolve()
     if framing(args[:2]):
         die("framing check failed: no render until every frame passes (see the FAIL lines above)")
@@ -297,7 +327,7 @@ def kenney(args):
 
 
 CMDS = {"doctor": doctor, "init": init, "new": new, "voice": voice, "stills": stills, "sheet": sheet, "framing": framing, "render": render,
-        "mux": mux, "qa": qa, "kenney": kenney}
+        "info": info, "mux": mux, "qa": qa, "kenney": kenney}
 
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] not in CMDS:

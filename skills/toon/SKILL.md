@@ -30,9 +30,10 @@ plugin's `scripts/`).
 
 ## Pipeline (tick every step)
 1. **Check the machine:** `$T doctor`. Fix what is missing first (node 20+, ffmpeg, numpy/scipy/pillow, uv).
-2. **Project:** `$T init <dir>` once per machine/folder, then `$T new <dir> <name> --size <WxH>` per video (also
-   `9:16`, `16:9`, `1:1`, `4:5`). That creates `src/videos/<name>/` (size in `W, H` of its `Bridge.tsx`), registers
-   composition `<Name>Short` at that size and its framing check `<Name>ShortFraming` in `src/Root.tsx`, and copies the sound scripts to
+2. **Project:** `$T init <dir>` once per machine/folder, then `$T new <dir> <name> --size <WxH> [--fps 60]` per video
+   (also `9:16`, `16:9`, `1:1`, `4:5`). That creates `src/videos/<name>/` (size and frame rate in its `format.ts`),
+   registers composition `<Name>Short` at that size and its framing check `<Name>ShortFraming` in `src/Root.tsx`, and
+   copies the sound scripts to
    `audio/<name>/`. Optional props: `$T kenney <dir> <nature-kit.zip> <fantasy-town-kit.zip>` (Kenney CC0 kits, the
    user downloads them from kenney.nl; without them the world just has fewer props).
 3. **Topic and facts.** One surprising story with a visible cause and effect, plus one everyday comparison that
@@ -51,9 +52,15 @@ plugin's `scripts/`).
    comments first (ground height, building lines, key prop positions), 15-20 props per location, one hero prop with
    real detail, props that move. Light preset `day` or `golden` per shot.
 8. **Shots and cameras** (`story.ts`): `SHOTS` (id, a/b frames, light, crowd mode, story time), `XFADE`, `FLASH_AT`,
-   `CAMS` (keys `{f, dur?, cut?, s: f => {pos, look, fov, roll}}`), `KICKS`, `dofAt`, `FOREGROUND`. Each visual
-   reaction lands 0-3 frames before its word in `words.json`. Follow `references/CAMERA.md`.
-9. **Stills before video:** `$T stills <dir> <Name>Short <f1,f2,...> --scale 0.5` (one frame per shot, plus every
+   `CAMS` (keys `{f, dur?, cut?, s: f => {pos, look, fov, roll}}`), `KICKS`, `DOF`, `FOREGROUND`. First plan the
+   coverage per beat in SCRIPT.md (subject, size, angle, move, focus, why), then write every camera with the **camera
+   kit** (`camera.ts`: `shot`, `two`, `ots`, `insert`, `pov`, `establish`, `track`, `arc`, `crane`, `push`, `pull`,
+   `whip`, `vertigo`, `handheld`, `dutch`, `shake`; focus with `eyes`, `rack`, `blur`) instead of raw coordinates.
+   The bridge example's cameras are hand-placed for its own set and fail the framing check in places: replace them
+   all. Each visual reaction lands 0-3 frames before its word in `words.json`. Follow `references/CAMERA.md`.
+   **Frames everywhere are story frames at 30 per second** (story.ts, words.json, stills, the sound); the video
+   plays at `OUT_FPS` (60 by default) by posing the story between them, so no timing changes with the frame rate.
+9. **Stills before video:** `$T stills <dir> <Name>Short <f1,f2,...> --scale 0.5` (story frames; one per shot, plus every
    key moment); each still prints its framing check. Then `$T framing <dir> <Name>Short` checks EVERY frame (about
    a minute, nothing drawn) and lists each failing frame range with the reason. Fix every FAIL in the cameras or
    layout (never by loosening `RULES` in `frame.ts`). Then `$T sheet out/sheet.jpg out/stills/s_*.jpg` and LOOK at
@@ -64,11 +71,13 @@ plugin's `scripts/`).
     (original, synthesized by `instruments.py`), then `python audio/<name>/mix.py` → `mix.wav` + `cues.md`. Mix:
     voice leads at -14 LUFS (true peak -1.5 dB), music ducked under the voice, effects sparse. Lock the picture timing
     first: any later timing change means re-running the sound.
-11. **Render:** `$T render <dir> <Name>Short out/<name>/video.mp4 --scale 1.3333` (1440x2560 for 9:16; `--scale 1`
-    = the video's own size). It runs the framing check first and will not start while a frame fails. then `$T mux out/<name>/video.mp4 audio/<name>/mix.wav out/<name>/final.mp4` (Remotion writes a
+11. **Render:** `$T render <dir> <Name>Short out/<name>/video.mp4` (`--scale 4/3` by default = 1440x2560 for 9:16;
+    `--scale 1` = the video's own size). Always draw the 3D at full size: the `post.dpr` input prop (0.5) is only for
+    quick drafts and looks soft. `$T info <dir> <Name>Short` prints the output size, fps and frame count. It runs the framing check first and will not start while a frame fails. then `$T mux out/<name>/video.mp4 audio/<name>/mix.wav out/<name>/final.mp4` (Remotion writes a
     silent audio track; mux maps the real one).
 12. **QA:** `$T qa <dir> out/<name>/final.mp4 out/<name>/shots.json` (shots.json from
-    `python scripts/bridge_shots.py src/videos/<name>/story.ts`): black/white/frozen/pop frames, loudness, sheets.
+    `python scripts/bridge_shots.py src/videos/<name>/story.ts`, in story frames; QA scales them to the video's
+    fps): black/white/frozen/pop frames, loudness, sheets.
     Fix what it finds and re-render only if needed.
 13. **Deliver:** give the final mp4 path, the contact sheet, and an honest list of what is still weak.
 
@@ -94,7 +103,8 @@ renders the composition named in the run input on a free runner (CPU, about 4 fr
 - Every Remotion bundle copies `public/` into the temp folder and never deletes it: set `REMOTION_TMP` to a folder
   on a big drive, and clear old `remotion-webpack-bundle-*` folders when nothing is rendering (ask first).
 - Cameras end up inside houses: `build.ts` culls anything blocking a camera's sight line; still check each move.
-- Pixel-sized post values must scale with resolution (stills at 0.5, final at 1.333).
+- Pixel-sized post values must scale with resolution (stills at 0.5, final at 4/3).
 - Scratch `.ts` files inside `out/` break `tsc`: name them `.txt`.
 - Kenney nature-kit materials are teal: `build.ts` recolours them by material name.
-- 1080x1920 renders run about 4-6 frames/s locally; a 60 s short is roughly 6-10 minutes.
+- 1080x1920 renders run about 4-10 frames/s locally (60 fps = twice the frames of 30); on CPU-only machines (GitHub
+  runners) use `--gl swiftshader`: `angle-egl` needs a GPU and fails with "Error creating WebGL context".

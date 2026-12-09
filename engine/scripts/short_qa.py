@@ -1,22 +1,29 @@
-# Frame-by-frame QA of a rendered vertical short (every frame at 30 fps): specs, loudness, per-frame luma / saturation /
+# Frame-by-frame QA of a rendered vertical short (every output frame, 30 or 60 fps): specs, loudness, per-frame luma / saturation /
 # motion, black-white-frozen-pop detection (ignoring planned flashes and crossfades), per-shot colour stats and 2 s
 # contact sheets (60 frames each, frame numbers burned in for the reviewer only).
 # Usage: python scripts/short_qa.py <video.mp4> <outdir> [shots.json]
-#   shots.json: [{"id":1,"a":0,"b":130}, ...] plus optional {"flash":[130,134], "xfade":[[1131,1137], ...]}
+#   shots.json: {"shots": [{"id":1,"a":0,"b":130}, ...], optional "flash":[130,134], "xfade":[[1131,1137], ...]}
+#   in STORY frames (30/s); they are scaled to the video's frame rate.
 import json, os, subprocess, sys
+from fractions import Fraction
 import numpy as np
 from PIL import Image, ImageDraw
 
 vid, out = sys.argv[1], sys.argv[2]
 meta = json.load(open(sys.argv[3])) if len(sys.argv) > 3 else {}
-shots = meta.get("shots", [])
+if isinstance(meta, list):
+    meta = {"shots": meta}
+run = lambda *a: subprocess.run(a, capture_output=True, text=True)
+_r = run("ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate", "-of", "csv=p=0", vid).stdout.strip() or "30/1"
+K = float(Fraction(_r)) / 30  # output frames per story frame (2 at 60 fps)
+S = lambda x: int(round(x * K))
+shots = [{**s, "a": S(s["a"]), "b": S(s["b"])} for s in meta.get("shots", [])]
 planned = set()
 for a, b in meta.get("xfade", []) + meta.get("planned", []) + ([meta["flash"]] if "flash" in meta else []):
-    planned.update(range(a - 1, b + 1))
+    planned.update(range(S(a) - 1, S(b) + 1))
 for s in shots:
     planned.update((s["a"] - 1, s["a"]))
 os.makedirs(out, exist_ok=True)
-run = lambda *a: subprocess.run(a, capture_output=True, text=True)
 R = []
 
 pr = json.loads(run("ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,r_frame_rate,nb_frames,sample_rate,channels:format=duration", "-of", "json", vid).stdout)
@@ -52,7 +59,7 @@ for i in range(len(diff)):
     if diff[i] < 0.02:
         run_start = i if run_start is None else run_start
     else:
-        if run_start is not None and i - run_start >= 12: frozen.append((run_start, i))
+        if run_start is not None and i - run_start >= S(12): frozen.append((run_start, i))
         run_start = None
 R.append(f"FRAMES {n}; black {black[:20]}; unplanned white {white[:20]}; frozen spans >=12f {frozen[:20]}")
 R.append(f"POPS (unplanned frame-diff spikes > 3x local median): {pops[:40]}")
