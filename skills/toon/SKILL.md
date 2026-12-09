@@ -107,4 +107,5 @@ renders the composition named in the run input on a free runner (CPU, about 4 fr
 - Scratch `.ts` files inside `out/` break `tsc`: name them `.txt`.
 - Kenney nature-kit materials are teal: `build.ts` recolours them by material name.
 - 1080x1920 renders run about 4-10 frames/s locally (60 fps = twice the frames of 30); on CPU-only machines (GitHub
-  runners) use `--gl swiftshader`: `angle-egl` needs a GPU and fails with "Error creating WebGL context".
+  runners) use `--gl swangle` (SwiftShader through ANGLE): `angle-egl` and plain `swiftshader` both fail there with
+  "Error creating WebGL context".

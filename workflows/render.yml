@@ -30,7 +30,7 @@ jobs:
           case "$COMP$NAME$SCALE" in *[!A-Za-z0-9_.]*) echo "bad input"; exit 1;; esac
           npm ci --no-audit --no-fund || npm install --no-audit --no-fund
           mkdir -p "out/$NAME"
-          npx remotion render src/index.ts "$COMP" "out/$NAME/video.mp4" --codec h264 --crf 16 --scale "$SCALE" --gl swiftshader --concurrency 4
+          npx remotion render src/index.ts "$COMP" "out/$NAME/video.mp4" --codec h264 --crf 16 --scale "$SCALE" --gl swangle --concurrency 4
           if [ -f "audio/$NAME/mix.wav" ]; then
             ffmpeg -v error -y -i "out/$NAME/video.mp4" -i "audio/$NAME/mix.wav" -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k -shortest -movflags +faststart "out/$NAME/final.mp4"
           fi
