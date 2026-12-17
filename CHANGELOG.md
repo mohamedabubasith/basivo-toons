@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 (2026-12-18)
+- Themes: `themes.ts` picks `village` (as before) or `horror` (night light and sky, close fog, cold grade, graveyard
+  props in the same places). `toon.py assets <dir> --theme` downloads the Kenney CC0 kits itself (cached) and now
+  also copies the kits' `Textures/colormap.png`, which the GLB models need (missing before, so town props rendered
+  untextured).
+- Music moods: `engine/audio/moods.py` and `toon.py music --mood happy|scary --seconds N`: any length, seeded,
+  ends on the home chord, -20 LUFS integrated before the mix.
+
 ## 0.3.0 (2026-12-09)
 - Camera kit (`camera.ts`): name shots like a film crew (`shot` with sizes ews/ws/fs/mws/ms/mcu/cu, angles eye/low/
   worm/high/bird, thirds and look room; `two` with the 180-degree rule; `ots`, `pov`, `insert`, `establish`) and

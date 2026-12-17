@@ -15,6 +15,8 @@
   toon.py mux <video.mp4> <mix.wav> <final.mp4>
   toon.py qa <dir> <final.mp4> [shots.json]
   toon.py kenney <dir> <kit.zip> [<kit.zip> ...]   unpack the Kenney CC0 models the world loads
+  toon.py assets <dir> [--theme village|horror]     download the theme's Kenney CC0 kits and unpack the models it uses
+  toon.py music <out.wav> --mood happy|scary [--seconds 30] [--seed 1]   a mood score from the audio engine
 
 Standard-library Python; the voice step runs Kokoro through uv (or an installed kokoro-onnx).
 """
@@ -304,6 +306,14 @@ def qa(args):
     run([sys.executable, "scripts/short_qa.py", str(Path(args[1]).resolve()), "out/qa", *args[2:]], cwd=proj)
 
 
+def _textures(zf, dst: Path):
+    """the GLB models point at Textures/colormap.png next to them; copy the kit's GLB textures (first kit wins)"""
+    for f in zf.namelist():
+        if "GLB format/Textures/" in f and f.lower().endswith(".png") and not (dst / "Textures" / Path(f).name).exists():
+            (dst / "Textures").mkdir(exist_ok=True)
+            (dst / "Textures" / Path(f).name).write_bytes(zf.read(f))
+
+
 def kenney(args):
     if len(args) < 2:
         die("usage: toon.py kenney <dir> <kit.zip> [...]   (Nature Kit + Fantasy Town Kit from https://kenney.nl, CC0)")
@@ -323,11 +333,63 @@ def kenney(args):
                 if n.lower().endswith(".glb") and stem in want and stem not in got:
                     (dst / f"{stem}.glb").write_bytes(zf.read(n))
                     got.add(stem)
+            _textures(zf, dst)
     print(f"{len(got)}/{len(want)} models in {dst}" + (f"; missing: {', '.join(sorted(want - got))}" if want - got else ""))
 
 
+THEME_KITS = {"village": ["nature-kit", "fantasy-town-kit"], "horror": ["graveyard-kit", "nature-kit"]}
+
+
+def kenney_zip(slug: str) -> Path:
+    """Kenney has no fixed zip URL: open the asset page (cookies), ask /download-link/<hex("assets/<slug>")> for a
+    signed URL with the same cookies + Referer, then fetch it. Zips are cached in ~/.cache/basivo-toons/kenney."""
+    import http.cookiejar
+    z = CACHE / "kenney" / f"{slug}.zip"
+    if z.exists():
+        return z
+    page = f"https://kenney.nl/assets/{slug}"
+    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    op.addheaders = [("User-Agent", "Mozilla/5.0 (basivo-toons)")]
+    try:
+        op.open(page, timeout=60).read()
+        req = urllib.request.Request(f"https://kenney.nl/download-link/{f'assets/{slug}'.encode().hex()}", headers={"Referer": page})
+        url = json.loads(op.open(req, timeout=60).read())["url"]
+        data = op.open(urllib.request.Request(url, headers={"Referer": page}), timeout=300).read()
+    except Exception as e:
+        die(f"could not download {slug} from kenney.nl ({e}); download the zip by hand from {page} and run: toon.py kenney <dir> <zip>")
+    z.parent.mkdir(parents=True, exist_ok=True)
+    z.write_bytes(data)
+    return z
+
+
+def assets(args):
+    theme = opt(args, "--theme", "village")
+    if not args or theme not in THEME_KITS:
+        die("usage: toon.py assets <dir> [--theme " + "|".join(THEME_KITS) + "]")
+    proj = Path(args[0]).resolve()
+    zips = [kenney_zip(s) for s in THEME_KITS[theme]]
+    if theme == "village":
+        return kenney([str(proj), *map(str, zips)])
+    dst = proj / "public/themes" / theme
+    dst.mkdir(parents=True, exist_ok=True)
+    for z in zips:  # every .glb of the theme's kits; the first kit wins on a name clash
+        with zipfile.ZipFile(z) as zf:
+            for f in zf.namelist():
+                if f.lower().endswith(".glb") and not (dst / Path(f).name).exists():
+                    (dst / Path(f).name).write_bytes(zf.read(f))
+            _textures(zf, dst)
+    print(f"{theme}: {len(list(dst.glob('*.glb')))} models in {dst}")
+
+
+def music(args):
+    mood, secs, seed = opt(args, "--mood", "happy"), float(opt(args, "--seconds", "30")), int(opt(args, "--seed", "1"))
+    if not args:
+        die("usage: toon.py music <out.wav> --mood happy|scary [--seconds 30] [--seed 1]")
+    run([sys.executable, str(ENGINE / "audio" / "moods.py"), mood, str(secs), str(seed), str(Path(args[0]).resolve())])
+
+
 CMDS = {"doctor": doctor, "init": init, "new": new, "voice": voice, "stills": stills, "sheet": sheet, "framing": framing, "render": render,
-        "info": info, "mux": mux, "qa": qa, "kenney": kenney}
+        "info": info, "mux": mux, "qa": qa, "kenney": kenney, "assets": assets, "music": music}
 
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] not in CMDS:

@@ -51,8 +51,16 @@ QA, and the final mp4.
 | `mux <video> <mix.wav> <final>` | puts the real sound on the render |
 | `qa <dir> <final.mp4>` | black, white, frozen and pop frames, loudness, sheets |
 | `kenney <dir> <zips...>` | unpacks the optional Kenney CC0 props |
+| `assets <dir> --theme village\|horror` | downloads and unpacks the theme's Kenney CC0 kits |
+| `music <out.wav> --mood happy\|scary --seconds N` | a mood score of any length from the built-in synth |
 
 Render in the cloud: copy `workflows/render.yml` to your project's `.github/workflows/`.
 
 ## License
 MIT
+
+## Themes and moods
+
+- Themes: `village` (sunny river town) and `horror` (moonlit graveyard, fog). Pick one in `themes.ts`.
+- Music moods: `happy` and `scary`, made by the plugin's own synth (no music files).
+- 3D models by [Kenney](https://kenney.nl) (CC0).
