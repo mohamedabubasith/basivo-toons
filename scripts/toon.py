@@ -15,7 +15,7 @@
   toon.py mux <video.mp4> <mix.wav> <final.mp4>
   toon.py qa <dir> <final.mp4> [shots.json]
   toon.py kenney <dir> <kit.zip> [<kit.zip> ...]   unpack the Kenney CC0 models the world loads
-  toon.py assets <dir> [--theme village|horror]     download the theme's Kenney CC0 kits and unpack the models it uses
+  toon.py assets <dir> [--theme village|horror|styles]     download the theme's Kenney CC0 kits and unpack the models it uses
   toon.py music <out.wav> --mood happy|scary [--seconds 30] [--seed 1]   a mood score from the audio engine
 
 Standard-library Python; the voice step runs Kokoro through uv (or an installed kokoro-onnx).
@@ -314,6 +314,21 @@ def _textures(zf, dst: Path):
             (dst / "Textures" / Path(f).name).write_bytes(zf.read(f))
 
 
+def _retexture(glb: bytes, tag: str) -> bytes:
+    """point a GLB's external Textures/<name>.png at Textures/<tag>-<name>.png (rewrites the JSON chunk)"""
+    import struct
+    n = struct.unpack("<I", glb[12:16])[0]
+    j = json.loads(glb[20:20 + n])
+    for im in j.get("images", []):
+        if im.get("uri", "").startswith("Textures/"):
+            im["uri"] = f"Textures/{tag}-{im['uri'][9:]}"
+    js = json.dumps(j, separators=(",", ":")).encode()
+    js += b" " * (-len(js) % 4)
+    rest = glb[20 + n:]
+    out = struct.pack("<I", len(js)) + b"JSON" + js + rest
+    return glb[:8] + struct.pack("<I", 12 + len(out)) + out
+
+
 def kenney(args):
     if len(args) < 2:
         die("usage: toon.py kenney <dir> <kit.zip> [...]   (Nature Kit + Fantasy Town Kit from https://kenney.nl, CC0)")
@@ -337,7 +352,8 @@ def kenney(args):
     print(f"{len(got)}/{len(want)} models in {dst}" + (f"; missing: {', '.join(sorted(want - got))}" if want - got else ""))
 
 
-THEME_KITS = {"village": ["nature-kit", "fantasy-town-kit"], "horror": ["graveyard-kit", "nature-kit"]}
+THEME_KITS = {"village": ["nature-kit", "fantasy-town-kit"], "horror": ["graveyard-kit", "nature-kit"],
+              "styles": ["mini-characters", "fantasy-town-kit", "nature-kit"]}
 
 
 def kenney_zip(slug: str) -> Path:
@@ -373,11 +389,14 @@ def assets(args):
     dst = proj / "public/themes" / theme
     dst.mkdir(parents=True, exist_ok=True)
     for z in zips:  # every .glb of the theme's kits; the first kit wins on a name clash
+        tag = z.stem  # kits share texture names (Textures/colormap.png): give each kit's its own name
         with zipfile.ZipFile(z) as zf:
             for f in zf.namelist():
                 if f.lower().endswith(".glb") and not (dst / Path(f).name).exists():
-                    (dst / Path(f).name).write_bytes(zf.read(f))
-            _textures(zf, dst)
+                    (dst / Path(f).name).write_bytes(_retexture(zf.read(f), tag))
+                elif "GLB format/Textures/" in f and f.lower().endswith(".png"):
+                    (dst / "Textures").mkdir(exist_ok=True)
+                    (dst / "Textures" / f"{tag}-{Path(f).name}").write_bytes(zf.read(f))
     print(f"{theme}: {len(list(dst.glob('*.glb')))} models in {dst}")
 
 
