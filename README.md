@@ -63,4 +63,8 @@ MIT
 
 - Themes: `village` (sunny river town) and `horror` (moonlit graveyard, fog). Pick one in `themes.ts`.
 - Music moods: `happy` and `scary`, made by the plugin's own synth (no music files).
+- Preview: four art styles with 3D characters (full 3D cartoon, low-poly, clay, paper cut-out) in a test scene:
+  run `toon.py assets <dir> --theme styles`, then render `StyleCartoon3D`, `StyleLowPoly`, `StyleClay` or `StylePaper`.
+  Stories cannot pick a style yet.
+- Bundled skills: seven three.js skills and four film-making skills (MIT, see NOTICE).
 - 3D models by [Kenney](https://kenney.nl) (CC0).

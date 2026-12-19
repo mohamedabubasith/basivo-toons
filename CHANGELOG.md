@@ -7,6 +7,13 @@
   untextured).
 - Music moods: `engine/audio/moods.py` and `toon.py music --mood happy|scary --seconds N`: any length, seeded,
   ends on the home chord, -20 LUFS integrated before the mix.
+- Bundled skills (MIT, credited in NOTICE): `threejs-animation`, `threejs-loaders`, `threejs-materials`,
+  `threejs-shaders`, `threejs-lighting`, `threejs-postprocessing`, `threejs-textures` (CloudAI-X/threejs-skills) and
+  `camera-framing`, `camera-lens-and-movement`, `camera-lighting`, `direct-performance` (DenisHumen/cinema-skills).
+- Preview: art styles. `src/videos/styles/Styles.tsx` is a 4 s test scene with 3D characters (Kenney Mini Characters,
+  CC0, 32 animations) drawn four ways: compositions `StyleCartoon3D`, `StyleLowPoly`, `StyleClay`, `StylePaper`.
+  Models: `toon.py assets <dir> --theme styles`. Stories cannot pick a style yet.
+- `toon.py assets` gives each kit its own texture names, so kits that share `Textures/colormap.png` no longer clash.
 
 ## 0.3.0 (2026-12-09)
 - Camera kit (`camera.ts`): name shots like a film crew (`shot` with sizes ews/ws/fs/mws/ms/mcu/cu, angles eye/low/
