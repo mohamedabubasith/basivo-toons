@@ -6,3 +6,9 @@ basivo-toons includes work from:
   not included.
 - Kokoro TTS voices (Apache-2.0), downloaded on first use from https://github.com/thewh1teagle/kokoro-onnx.
 - Optional Kenney models (CC0), downloaded by the user from https://kenney.nl.
+
+Bundled skills (unchanged, MIT, each folder keeps its LICENSE):
+- skills/threejs-{animation,loaders,materials,shaders,lighting,postprocessing,textures}: from
+  https://github.com/CloudAI-X/threejs-skills, Copyright (c) 2026 CloudAI-X.
+- skills/{camera-framing,camera-lens-and-movement,camera-lighting,direct-performance}: from
+  https://github.com/DenisHumen/cinema-skills, Copyright (c) 2026 DenisHumen.

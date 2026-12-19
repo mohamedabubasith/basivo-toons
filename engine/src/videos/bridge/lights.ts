@@ -2,6 +2,7 @@
 // az = degrees from the shot camera's forward axis (0 = sun straight ahead = backlight, +90 = screen right,
 // 180 = behind camera), el = elevation. lit/shade/lift are LINEAR RGB multipliers for shade.ts (may exceed 1).
 // Field names follow lighting.md 9.1 exactly (the CHAR and POST agents read them); values are tuned on renders.
+import { applyTheme } from "./themes";
 type C3 = [number, number, number];
 export type LightPreset = {
   az: number; el: number;
@@ -61,3 +62,5 @@ export const LOOK: Record<"day" | "golden", WorldLook> = {
     sat: 1.1,
   },
 };
+
+applyTheme(LIGHTS, LOOK); // night themes (themes.ts) replace both presets

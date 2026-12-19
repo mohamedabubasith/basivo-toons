@@ -34,8 +34,14 @@ plugin's `scripts/`).
    (also `9:16`, `16:9`, `1:1`, `4:5`). That creates `src/videos/<name>/` (size and frame rate in its `format.ts`),
    registers composition `<Name>Short` at that size and its framing check `<Name>ShortFraming` in `src/Root.tsx`, and
    copies the sound scripts to
-   `audio/<name>/`. Optional props: `$T kenney <dir> <nature-kit.zip> <fantasy-town-kit.zip>` (Kenney CC0 kits, the
-   user downloads them from kenney.nl; without them the world just has fewer props).
+   `audio/<name>/`. Props: `$T assets <dir> --theme <theme>` downloads the theme's Kenney CC0 kits (cached in
+   `~/.cache/basivo-toons`) and unpacks the models and their textures; without them the world has fewer props.
+   **Theme:** set `THEME` in `src/videos/<name>/themes.ts` to fit the story: `village` (sunny river town, day and
+   golden hour, the default) or `horror` (every shot at night: moonlit blue sky, close fog, cold low-saturation
+   grade, the village props swapped for crooked pines, gravestones, crypts, coffins, pumpkins and candles). Run
+   `assets` for that theme. **Music mood:** `$T music <dir>/audio/<name>/score.wav --mood happy|scary --seconds N`
+   (happy: major, 118 bpm, plucks and glockenspiel; scary: minor, 66 bpm, drone, out-of-tune music box, heartbeat,
+   rising swell). Same `--seed` = same music; pick the length of the cut so it ends on the home chord.
 3. **Topic and facts.** One surprising story with a visible cause and effect, plus one everyday comparison that
    explains it. Put facts and sources at the top of `SCRIPT.md` (example: `references/SCRIPT_example.md`).
 4. **Script** at about 3.7 words/s (20 s ≈ 70 words, 60 s ≈ 220 words). Beats:

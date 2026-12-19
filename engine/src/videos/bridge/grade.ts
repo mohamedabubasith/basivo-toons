@@ -14,6 +14,7 @@
 // `amount` blends the whole grade (0 = bypass) so it can be dialled back once lighting/albedo work brightens the render.
 import { Effect, BlendFunction } from "postprocessing";
 import { Uniform, Vector3, Vector2 } from "three";
+import { THEME } from "./themes";
 
 const frag = /* glsl */ `
 uniform float gradeKy[7];
@@ -166,7 +167,15 @@ export const GRADE_GOLDEN2: GradeParams = {
   tintS: [0.02, 0.002], tintM: [0, 0], tintH: [-0.012, 0.006],
   vig: [0.2, 0.4],
 };
-export const GRADES: Record<"day" | "golden", GradeParams> = { day: GRADE_DAY2, golden: GRADE_GOLDEN2 };
+// night themes (themes.ts): crushed blacks, low saturation, cold blue shadows and mids, heavy vignette
+const GRADE_NIGHT: GradeParams = {
+  ky: [0.01, 0.1, 0.27, 0.52, 0.76, 0.9, 1],
+  sat: [0.6, 0.75, 0.85],
+  tintS: [0.06, -0.02], tintM: [0.04, -0.01], tintH: [0.01, 0],
+  vig: [0.32, 0.32],
+};
+export const GRADES: Record<"day" | "golden", GradeParams> = THEME === "horror"
+  ? { day: GRADE_NIGHT, golden: GRADE_NIGHT } : { day: GRADE_DAY2, golden: GRADE_GOLDEN2 };
 /** One strength (0..1, the effect's `amount`) per preset, set against the NEW world (bridge_world, 2026-10-31): full-strength
  *  presets overshot (day median Y' .59-.67 vs target .571, golden .58 vs .52); day 0.65 / golden 0.45 land at
  *  .54-.62 / ~.52. Re-fit the presets (grade.md 5.C) after the merge and raise these again. */
